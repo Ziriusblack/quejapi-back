@@ -33,3 +33,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Secretos locales ###
+src/main/resources/application-local.properties
+# Scripts y archivos temporales de verificación
+verificar-paso2.sh

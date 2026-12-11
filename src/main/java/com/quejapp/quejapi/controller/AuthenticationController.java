@@ -32,8 +32,8 @@ public class AuthenticationController {
     @PostMapping("/register")
     public ResponseEntity<AuthenticationResponse> register(@RequestBody RegisterRequest registerRequest) {
         try {
-            Role role = registerRequest.getRole()==1?Role.ADMINISTRATOR:Role.USER;
-            AuthenticationResponse res = authenticationService.register(registerRequest, role);
+            // El rol nunca viene del cliente: todo registro público es USER.
+            AuthenticationResponse res = authenticationService.register(registerRequest, Role.USER);
             return ResponseEntity.ok(res);
         } catch (Exception e) {
             System.out.println(e.toString());

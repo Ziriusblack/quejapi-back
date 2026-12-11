@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -12,6 +13,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -62,28 +64,42 @@ public class SecurityConfiguration {
                         // Permite solicitudes OPTIONS (usadas por CORS)
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                        // Endpoints públicos como login o registro
+                        // Health check (Render / monitoreo)
+                        .requestMatchers("/actuator/health/**").permitAll()
+
+                        .requestMatchers("/error").permitAll()
+
+                        // Login, registro, refresh y recuperación de contraseña
                         .requestMatchers("/api/auth/**").permitAll()
 
-                        // Endpoints públicos para modelos Weka
-                        .requestMatchers("/api/weka/**").permitAll()
+                        // Datos agregados y sin información personal (home pública)
+                        .requestMatchers("/api/public/**").permitAll()
 
-                        // Endpoints públicos de estadísticas
-                        .requestMatchers("/api/stats/**").permitAll()
+                        // TRANSICIÓN (Paso 2B): borrar esta línea cuando la web y Flutter
+                        // ya usen /api/public/stats. Mientras exista, el overview sigue público.
+                        .requestMatchers(HttpMethod.GET, "/api/stats/overview").permitAll()
 
-                        // Endpoint público para el chatbot.
-                        .requestMatchers("/chat/**").permitAll()
-
-                        // Solo accesible para administradores
-                        .requestMatchers("/api/admin/**")
+                        // Solo administradores
+                        .requestMatchers(
+                                "/api/admin/**",
+                                "/api/stats/**",
+                                "/api/weka/**",
+                                "/api/neural-priority/**",
+                                "/api/chat", "/api/chat/**",
+                                "/api/tools/**",
+                                "/api/reportes/**")
                         .hasAuthority(Role.ADMINISTRATOR.name())
 
                         // Acceso para usuarios y administradores
                         .requestMatchers("/api/user/**")
                         .hasAnyAuthority(Role.USER.name(), Role.ADMINISTRATOR.name())
 
-                        // Cualquier otra petición requiere autenticación
-                        .anyRequest().permitAll())
+                        // Todo lo demás requiere sesión: lo no listado queda cerrado por defecto
+                        .anyRequest().authenticated())
+
+                // Sin credenciales válidas responde 401 (antes respondía 403)
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
 
                 /** La aplicación usa JWT, por lo que no se guardan sesiones.
                  Cada petición debe enviar su token. */

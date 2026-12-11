@@ -30,6 +30,7 @@ import com.quejapp.quejapi.repository.UserRepository;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.quejapp.quejapi.dto.NeuralPriorityResponseDTO;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -57,6 +58,9 @@ class UserServiceUnitTest {
     private User testUser;
     private Complaint testComplaint;
 
+    @Mock
+    private NeuralPriorityService neuralPriorityService;
+
     @BeforeEach
     void setUp() {
         // Configurar usuario de prueba
@@ -76,6 +80,11 @@ class UserServiceUnitTest {
         SecurityContextHolder.setContext(securityContext);
         when(securityContext.getAuthentication()).thenReturn(authentication);
         when(authentication.getName()).thenReturn("juan.perez@test.com");
+        NeuralPriorityResponseDTO nnResponse = new NeuralPriorityResponseDTO();
+        nnResponse.setPriority("MEDIA");
+        nnResponse.setConfidence(0.90);
+        when(neuralPriorityService.predictFromComplaint(any(Complaint.class), anyInt()))
+                .thenReturn(nnResponse);
     }
 
     @Test

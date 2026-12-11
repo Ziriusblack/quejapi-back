@@ -11,6 +11,8 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.stereotype.Service;
 
+import jakarta.annotation.PostConstruct;
+
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.impl.lang.Function;
@@ -29,7 +31,14 @@ public class JwtService {
 
     public JwtService(UserDetailsService userDetailsService){
         this.userDetailsService = userDetailsService;
-        // Eliminamos la generación de clave aleatoria que estaba aquí
+    }
+
+    @PostConstruct
+    void validateSecret() {
+        if (secretKey == null || secretKey.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException(
+                    "jwt.secret debe tener al menos 32 bytes. Define la variable de entorno JWT_SECRET.");
+        }
     }
 
     public String extractUserName(String token) {

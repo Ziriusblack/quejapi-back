@@ -15,8 +15,7 @@ public class RegisterRequest {
     private String firstname;
     private String lastname;
     private String email;
-    private String password;  
-    private Date birthdate;    
+    private String password;
+    private Date birthdate;
     private Integer gender;
-    private Integer role; 
 }
