@@ -1,15 +1,16 @@
 package com.quejapp.quejapi.exception;
 
 import io.jsonwebtoken.JwtException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-
-import java.util.Map;
 
 /**
  * Traduce errores esperados a respuestas HTTP correctas (401, 409, 400) en lugar de 500.
@@ -37,6 +38,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, String>> handleBadRequest(Exception e) {
         return error(HttpStatus.BAD_REQUEST, "Solicitud inválida");
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException e) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        e.getBindingResult().getFieldErrors()
+                .forEach(fe -> fields.putIfAbsent(fe.getField(), fe.getDefaultMessage()));
+        return ResponseEntity.badRequest().body(Map.of("message", "Datos inválidos", "errors", fields));
     }
 
     private ResponseEntity<Map<String, String>> error(HttpStatus status, String message) {

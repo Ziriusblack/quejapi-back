@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.quejapp.quejapi.dto.ComplaintSearch;
+import com.quejapp.quejapi.dto.CreateComplaintRequest;
+import jakarta.validation.Valid;
 import com.quejapp.quejapi.model.Complaint;
 import com.quejapp.quejapi.service.UserService;
 
@@ -26,16 +28,16 @@ public class UserController {
         return ResponseEntity.ok("Your home is here user!");
     }
 
-     // Create a new complaint.
+    // Create a new complaint.
     @PostMapping("/complaint")
-    public ResponseEntity<Complaint> saveComplaint(@RequestBody Complaint complaint) {
-        Complaint newComplaint = userService.createComplaintForUser(complaint);
+    public ResponseEntity<Complaint> saveComplaint(@Valid @RequestBody CreateComplaintRequest request) {
+        Complaint newComplaint = userService.createComplaintForUser(request);
         return ResponseEntity.ok(newComplaint);
     }
 
     // Get all user complaints with pagination, search, and filter.
     @PostMapping("/complaints")
-    public Page<Complaint> getAllComplaints(@RequestBody ComplaintSearch request) {       
+    public Page<Complaint> getAllComplaints(@RequestBody ComplaintSearch request) {
         return userService.searchComplaints(request);
     }
 

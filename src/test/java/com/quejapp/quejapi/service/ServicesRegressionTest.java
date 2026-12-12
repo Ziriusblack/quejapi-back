@@ -19,6 +19,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.quejapp.quejapi.dto.ComplaintSearch;
+import com.quejapp.quejapi.dto.CreateComplaintRequest;
 import com.quejapp.quejapi.dto.ComplaintUpdate;
 import com.quejapp.quejapi.model.Complaint;
 import com.quejapp.quejapi.model.User;
@@ -73,7 +74,7 @@ class ServicesRegressionTest {
 
         // Configurar autenticación
         Authentication auth = new UsernamePasswordAuthenticationToken(
-            testUser.getEmail(), null, new ArrayList<>()
+                testUser.getEmail(), null, new ArrayList<>()
         );
         SecurityContextHolder.getContext().setAuthentication(auth);
     }
@@ -83,10 +84,12 @@ class ServicesRegressionTest {
     @DisplayName("Regresión: Flujo completo de creación de queja")
     void testCompleteComplaintCreationFlow() {
         // Arrange
-        Complaint complaint = new Complaint();
-        complaint.setType(1);
-        complaint.setSubject("Queja de regresión");
-        complaint.setDescription("Descripción de prueba de regresión");
+        CreateComplaintRequest complaint = CreateComplaintRequest.builder()
+                .type(1)
+                .category(0)
+                .subject("Queja de regresión")
+                .description("Descripción de prueba de regresión")
+                .build();
 
         // Act
         Complaint created = userService.createComplaintForUser(complaint);
@@ -164,10 +167,10 @@ class ServicesRegressionTest {
     void testCompleteComplaintUpdateToResolved() {
         // Arrange
         Complaint complaint = createComplaint(0, "Queja para resolver");
-        
+
         // Cambiar autenticación a empleado
         Authentication auth = new UsernamePasswordAuthenticationToken(
-            testEmployee.getEmail(), null, new ArrayList<>()
+                testEmployee.getEmail(), null, new ArrayList<>()
         );
         SecurityContextHolder.getContext().setAuthentication(auth);
 
@@ -195,7 +198,7 @@ class ServicesRegressionTest {
         // Verificar trazabilidad
         assertTrue(updated.getTraceability().size() >= 2);
         assertTrue(updated.getTraceability().stream()
-            .anyMatch(t -> t.getStatus().contains("Resuelto")));
+                .anyMatch(t -> t.getStatus().contains("Resuelto")));
     }
 
     @Test
@@ -203,9 +206,9 @@ class ServicesRegressionTest {
     void testStatusProgressionFlow() {
         // Arrange
         Complaint complaint = createComplaint(0, "Flujo de estados");
-        
+
         Authentication auth = new UsernamePasswordAuthenticationToken(
-            testEmployee.getEmail(), null, new ArrayList<>()
+                testEmployee.getEmail(), null, new ArrayList<>()
         );
         SecurityContextHolder.getContext().setAuthentication(auth);
 
@@ -241,9 +244,9 @@ class ServicesRegressionTest {
     void testUpdateWithoutStatusChange() {
         // Arrange
         Complaint complaint = createComplaint(1, "Queja en proceso");
-        
+
         Authentication auth = new UsernamePasswordAuthenticationToken(
-            testEmployee.getEmail(), null, new ArrayList<>()
+                testEmployee.getEmail(), null, new ArrayList<>()
         );
         SecurityContextHolder.getContext().setAuthentication(auth);
 
@@ -254,7 +257,7 @@ class ServicesRegressionTest {
         update.setDepartment("Ventas");
         Complaint updated = adminService.updateComplaint(update);
 
-        // Act       
+        // Act
         update.setStatus(2);
         update.setResponse("Actualización de respuesta -v2");
         updated = adminService.updateComplaint(update);
@@ -271,10 +274,10 @@ class ServicesRegressionTest {
     void testStatusRollbackClearsResponseFields() {
         // Arrange
         Complaint complaint = createComplaint(2, "Queja resuelta");
-        
+
         // Simular que fue resuelta
         Authentication auth = new UsernamePasswordAuthenticationToken(
-            testEmployee.getEmail(), null, new ArrayList<>()
+                testEmployee.getEmail(), null, new ArrayList<>()
         );
         SecurityContextHolder.getContext().setAuthentication(auth);
 
@@ -350,7 +353,7 @@ class ServicesRegressionTest {
         assertEquals(3, page1.getTotalPages());
         assertEquals(5, page1.getContent().size());
         assertEquals(5, page2.getContent().size());
-        
+
         // Verificar que no hay duplicados
         String ref1 = page1.getContent().get(0).getReference();
         String ref2 = page2.getContent().get(0).getReference();
@@ -394,13 +397,13 @@ class ServicesRegressionTest {
         // Arrange
         Date pastDate = new Date(System.currentTimeMillis() - (20 * 24 * 60 * 60 * 1000L));
         Complaint complaint = createComplaint(0, "Métrica tiempo");
-        
+
         // Forzar fecha pasada
         complaint.setRecievedDate(pastDate);
         complaintsRepo.save(complaint);
 
         Authentication auth = new UsernamePasswordAuthenticationToken(
-            testEmployee.getEmail(), null, new ArrayList<>()
+                testEmployee.getEmail(), null, new ArrayList<>()
         );
         SecurityContextHolder.getContext().setAuthentication(auth);
 
@@ -421,16 +424,18 @@ class ServicesRegressionTest {
 
     // Métodos auxiliares
     private Complaint createComplaint(int type, String subject) {
-        Complaint complaint = new Complaint();
-        complaint.setType(type);
-        complaint.setSubject(subject);
-        complaint.setDescription("Descripción: " + subject);
+        CreateComplaintRequest complaint = CreateComplaintRequest.builder()
+                .type(type)
+                .category(0)
+                .subject(subject)
+                .description("Descripción: " + subject)
+                .build();
         return userService.createComplaintForUser(complaint);
     }
 
     private void changeComplaintStatus(String complaintId, int newStatus) {
         Authentication auth = new UsernamePasswordAuthenticationToken(
-            testEmployee.getEmail(), null, new ArrayList<>()
+                testEmployee.getEmail(), null, new ArrayList<>()
         );
         SecurityContextHolder.getContext().setAuthentication(auth);
 
@@ -441,7 +446,7 @@ class ServicesRegressionTest {
 
         // Restaurar autenticación del usuario
         auth = new UsernamePasswordAuthenticationToken(
-            testUser.getEmail(), null, new ArrayList<>()
+                testUser.getEmail(), null, new ArrayList<>()
         );
         SecurityContextHolder.getContext().setAuthentication(auth);
     }

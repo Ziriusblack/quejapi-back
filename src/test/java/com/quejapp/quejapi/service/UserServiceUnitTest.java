@@ -4,12 +4,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -18,11 +20,17 @@ import org.mockito.quality.Strictness;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import org.springframework.web.server.ResponseStatusException;
+
 import com.quejapp.quejapi.dto.ComplaintSearch;
+import com.quejapp.quejapi.dto.CreateComplaintRequest;
+import com.quejapp.quejapi.dto.NeuralPriorityResponseDTO;
+import com.quejapp.quejapi.model.Role;
 import com.quejapp.quejapi.model.Complaint;
 import com.quejapp.quejapi.model.User;
 import com.quejapp.quejapi.repository.ComplaintRepository;
@@ -30,7 +38,6 @@ import com.quejapp.quejapi.repository.UserRepository;
 
 import java.util.ArrayList;
 import java.util.List;
-import com.quejapp.quejapi.dto.NeuralPriorityResponseDTO;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -47,6 +54,9 @@ class UserServiceUnitTest {
     private WekaService wekaService;
 
     @Mock
+    private NeuralPriorityService neuralPriorityService;
+
+    @Mock
     private SecurityContext securityContext;
 
     @Mock
@@ -57,9 +67,7 @@ class UserServiceUnitTest {
 
     private User testUser;
     private Complaint testComplaint;
-
-    @Mock
-    private NeuralPriorityService neuralPriorityService;
+    private CreateComplaintRequest createRequest;
 
     @BeforeEach
     void setUp() {
@@ -76,15 +84,20 @@ class UserServiceUnitTest {
         testComplaint.setSubject("Asunto de prueba");
         testComplaint.setDescription("Descripción de prueba");
 
+        createRequest = CreateComplaintRequest.builder()
+                .type(1)
+                .category(0)
+                .subject("Asunto de prueba")
+                .description("Descripción de prueba")
+                .build();
+
+        when(neuralPriorityService.predictFromComplaint(any(Complaint.class), anyInt()))
+                .thenReturn(new NeuralPriorityResponseDTO("MEDIA", 0.9, Map.of("BAJA", 0.0, "MEDIA", 0.9, "ALTA", 0.1)));
+
         // Configurar contexto de seguridad
         SecurityContextHolder.setContext(securityContext);
         when(securityContext.getAuthentication()).thenReturn(authentication);
         when(authentication.getName()).thenReturn("juan.perez@test.com");
-        NeuralPriorityResponseDTO nnResponse = new NeuralPriorityResponseDTO();
-        nnResponse.setPriority("MEDIA");
-        nnResponse.setConfidence(0.90);
-        when(neuralPriorityService.predictFromComplaint(any(Complaint.class), anyInt()))
-                .thenReturn(nnResponse);
     }
 
     @Test
@@ -93,7 +106,7 @@ class UserServiceUnitTest {
         // Arrange
         when(usersRepo.findByEmail("juan.perez@test.com")).thenReturn(Optional.of(testUser));
         when(wekaService.predict(anyString(), anyString(), anyString(), anyString(), eq(true)))
-            .thenReturn("Medio");
+                .thenReturn("Medio");
         when(complaintsRepo.save(any(Complaint.class))).thenAnswer(invocation -> {
             Complaint saved = invocation.getArgument(0);
             saved.setId("complaint123");
@@ -101,7 +114,7 @@ class UserServiceUnitTest {
         });
 
         // Act
-        Complaint result = userService.createComplaintForUser(testComplaint);
+        Complaint result = userService.createComplaintForUser(createRequest);
 
         // Assert
         assertNotNull(result);
@@ -130,7 +143,7 @@ class UserServiceUnitTest {
 
         // Act & Assert
         RuntimeException exception = assertThrows(RuntimeException.class, () -> {
-            userService.createComplaintForUser(testComplaint);
+            userService.createComplaintForUser(createRequest);
         });
 
         assertEquals("Usuario no encontrado", exception.getMessage());
@@ -144,11 +157,11 @@ class UserServiceUnitTest {
         // Arrange
         when(usersRepo.findByEmail("juan.perez@test.com")).thenReturn(Optional.of(testUser));
         when(wekaService.predict(anyString(), anyString(), anyString(), anyString(), eq(true)))
-            .thenThrow(new Exception("Error en Weka"));
+                .thenThrow(new Exception("Error en Weka"));
         when(complaintsRepo.save(any(Complaint.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
-        Complaint result = userService.createComplaintForUser(testComplaint);
+        Complaint result = userService.createComplaintForUser(createRequest);
 
         // Assert
         assertNotNull(result);
@@ -163,7 +176,7 @@ class UserServiceUnitTest {
         testComplaint.setId("complaint123");
         testComplaint.setUser("user123");
         when(complaintsRepo.findById("complaint123")).thenReturn(Optional.of(testComplaint));
-        when(usersRepo.findById("user123")).thenReturn(Optional.of(testUser));
+        when(usersRepo.findByEmail("juan.perez@test.com")).thenReturn(Optional.of(testUser));
 
         // Act
         Complaint result = userService.getComplaintBy("complaint123");
@@ -172,7 +185,7 @@ class UserServiceUnitTest {
         assertNotNull(result);
         assertEquals("complaint123", result.getId());
         verify(complaintsRepo).findById("complaint123");
-        verify(usersRepo).findById("user123");
+        verify(usersRepo).findByEmail("juan.perez@test.com");
     }
 
     @Test
@@ -209,8 +222,8 @@ class UserServiceUnitTest {
 
         when(usersRepo.findByEmail("juan.perez@test.com")).thenReturn(Optional.of(testUser));
         when(complaintsRepo.findByReferenceOrSubjectContainingIgnoreCaseAndStatus(
-            eq("test"), eq(1), eq("user123"), any(Pageable.class)))
-            .thenReturn(page);
+                eq("test"), eq(1), eq("user123"), any(Pageable.class)))
+                .thenReturn(page);
 
         // Act
         Page<Complaint> result = userService.searchComplaints(request);
@@ -219,7 +232,7 @@ class UserServiceUnitTest {
         assertNotNull(result);
         assertEquals(1, result.getContent().size());
         verify(complaintsRepo).findByReferenceOrSubjectContainingIgnoreCaseAndStatus(
-            eq("test"), eq(1), eq("user123"), any(Pageable.class));
+                eq("test"), eq(1), eq("user123"), any(Pageable.class));
     }
 
     @Test
@@ -238,8 +251,8 @@ class UserServiceUnitTest {
 
         when(usersRepo.findByEmail("juan.perez@test.com")).thenReturn(Optional.of(testUser));
         when(complaintsRepo.findByReferenceOrSubjectContainingIgnoreCase(
-            eq("test"), eq("user123"), any(Pageable.class)))
-            .thenReturn(page);
+                eq("test"), eq("user123"), any(Pageable.class)))
+                .thenReturn(page);
 
         // Act
         Page<Complaint> result = userService.searchComplaints(request);
@@ -247,7 +260,7 @@ class UserServiceUnitTest {
         // Assert
         assertNotNull(result);
         verify(complaintsRepo).findByReferenceOrSubjectContainingIgnoreCase(
-            eq("test"), eq("user123"), any(Pageable.class));
+                eq("test"), eq("user123"), any(Pageable.class));
     }
 
     @Test
@@ -266,7 +279,7 @@ class UserServiceUnitTest {
 
         when(usersRepo.findByEmail("juan.perez@test.com")).thenReturn(Optional.of(testUser));
         when(complaintsRepo.findByStatus(eq(2), eq("user123"), any(Pageable.class)))
-            .thenReturn(page);
+                .thenReturn(page);
 
         // Act
         Page<Complaint> result = userService.searchComplaints(request);
@@ -291,7 +304,7 @@ class UserServiceUnitTest {
 
         when(usersRepo.findByEmail("juan.perez@test.com")).thenReturn(Optional.of(testUser));
         when(complaintsRepo.findByUserOrderByRecievedDateDesc(eq("user123"), any(Pageable.class)))
-            .thenReturn(page);
+                .thenReturn(page);
 
         // Act
         Page<Complaint> result = userService.searchComplaints(request);
@@ -307,15 +320,71 @@ class UserServiceUnitTest {
         // Arrange
         when(usersRepo.findByEmail("juan.perez@test.com")).thenReturn(Optional.of(testUser));
         when(wekaService.predict(anyString(), anyString(), anyString(), anyString(), eq(true)))
-            .thenReturn("Medio");
+                .thenReturn("Medio");
         when(complaintsRepo.save(any(Complaint.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
-        Complaint result = userService.createComplaintForUser(testComplaint);
+        Complaint result = userService.createComplaintForUser(createRequest);
 
         // Assert
         assertNotNull(result.getReference());
         assertTrue(result.getReference().matches("TRC-\\d{8}-[A-Z0-9]{6}-\\d+"));
     }
-}
 
+    @Test
+    @DisplayName("Obtener queja por ID - De otra persona responde como si no existiera")
+    void testGetComplaintBy_OtraPersona() {
+        testComplaint.setId("complaint123");
+        testComplaint.setUser("otro-usuario");
+        when(complaintsRepo.findById("complaint123")).thenReturn(Optional.of(testComplaint));
+        when(usersRepo.findByEmail("juan.perez@test.com")).thenReturn(Optional.of(testUser));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> userService.getComplaintBy("complaint123"));
+
+        assertEquals(HttpStatus.NOT_FOUND.value(), ex.getStatusCode().value());
+    }
+
+    @Test
+    @DisplayName("Obtener queja por ID - Un administrador puede ver quejas de cualquiera")
+    void testGetComplaintBy_Administrador() {
+        testUser.setRole(Role.ADMINISTRATOR);
+        testComplaint.setId("complaint123");
+        testComplaint.setUser("otro-usuario");
+        when(complaintsRepo.findById("complaint123")).thenReturn(Optional.of(testComplaint));
+        when(usersRepo.findByEmail("juan.perez@test.com")).thenReturn(Optional.of(testUser));
+
+        assertEquals("complaint123", userService.getComplaintBy("complaint123").getId());
+    }
+
+    @Test
+    @DisplayName("Crear queja - Sin categoría se guarda como 0")
+    void testCreateComplaint_CategoriaPorDefecto() throws Exception {
+        createRequest.setCategory(null);
+        when(usersRepo.findByEmail("juan.perez@test.com")).thenReturn(Optional.of(testUser));
+        when(wekaService.predict(anyString(), anyString(), anyString(), anyString(), eq(true))).thenReturn("Medio");
+        when(complaintsRepo.save(any(Complaint.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        userService.createComplaintForUser(createRequest);
+
+        ArgumentCaptor<Complaint> saved = ArgumentCaptor.forClass(Complaint.class);
+        verify(complaintsRepo).save(saved.capture());
+        assertEquals(0, saved.getValue().getCategory());
+        assertNull(saved.getValue().getId());
+        assertNull(saved.getValue().getResponse());
+    }
+
+    @Test
+    @DisplayName("Crear queja - Un tipo fuera de rango no rompe la predicción")
+    void testCreateComplaint_TipoFueraDeRango() throws Exception {
+        createRequest.setType(5);
+        when(usersRepo.findByEmail("juan.perez@test.com")).thenReturn(Optional.of(testUser));
+        when(wekaService.predict(anyString(), anyString(), anyString(), anyString(), eq(true))).thenReturn("Medio");
+        when(complaintsRepo.save(any(Complaint.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Complaint result = userService.createComplaintForUser(createRequest);
+
+        assertEquals("Medio", result.getPrediction());
+        verify(wekaService).predict(eq("Peticion"), anyString(), anyString(), anyString(), eq(true));
+    }
+}

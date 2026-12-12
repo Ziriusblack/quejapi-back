@@ -22,6 +22,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -99,8 +100,8 @@ class AdministrationServiceUnitTest {
         Page<Complaint> page = new PageImpl<>(complaints);
 
         when(complaintsRepo.findByReferenceOrSubjectContainingIgnoreCaseAndStatus(
-            eq("test"), eq(1), any(Pageable.class)))
-            .thenReturn(page);
+                eq("test"), eq(1), any(Pageable.class)))
+                .thenReturn(page);
 
         // Act
         Page<Complaint> result = adminService.searchComplaints(request);
@@ -109,7 +110,7 @@ class AdministrationServiceUnitTest {
         assertNotNull(result);
         assertEquals(1, result.getContent().size());
         verify(complaintsRepo).findByReferenceOrSubjectContainingIgnoreCaseAndStatus(
-            eq("test"), eq(1), any(Pageable.class));
+                eq("test"), eq(1), any(Pageable.class));
     }
 
     @Test
@@ -126,7 +127,7 @@ class AdministrationServiceUnitTest {
         Page<Complaint> page = new PageImpl<>(complaints);
 
         when(complaintsRepo.findAllByOrderByRecievedDateDesc(any(Pageable.class)))
-            .thenReturn(page);
+                .thenReturn(page);
 
         // Act
         Page<Complaint> result = adminService.searchComplaints(request);
@@ -185,7 +186,7 @@ class AdministrationServiceUnitTest {
         testComplaint.setResponse("Respuesta anterior");
         testComplaint.setEmployee("emp999");
         testComplaint.setDepartment("HR");
-        
+
         testUpdate.setStatus(1);
         testUpdate.setResponse(null);
 
@@ -259,11 +260,12 @@ class AdministrationServiceUnitTest {
         when(complaintsRepo.findById("complaint123")).thenReturn(Optional.empty());
 
         // Act & Assert
-        RuntimeException exception = assertThrows(RuntimeException.class, () -> {
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> {
             adminService.updateComplaint(testUpdate);
         });
 
-        assertEquals("Queja no encontrada", exception.getMessage());
+        assertEquals("Queja no encontrada", exception.getReason());
+        assertEquals(404, exception.getStatusCode().value());
         verify(complaintsRepo, never()).save(any(Complaint.class));
     }
 
@@ -325,5 +327,28 @@ class AdministrationServiceUnitTest {
         assertEquals("admin@test.com", lastTrace.getPerformedBy());
         assertTrue(lastTrace.getStatus().contains("Resuelto"));
     }
-}
 
+    @Test
+    @DisplayName("Actualizar queja - Estado nulo se rechaza sin tocar la base de datos")
+    void testUpdateComplaint_EstadoNulo() {
+        testUpdate.setStatus(null);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> adminService.updateComplaint(testUpdate));
+
+        assertEquals(400, ex.getStatusCode().value());
+        verify(complaintsRepo, never()).save(any(Complaint.class));
+    }
+
+    @Test
+    @DisplayName("Actualizar queja - Estado fuera de rango se rechaza")
+    void testUpdateComplaint_EstadoInvalido() {
+        testUpdate.setStatus(9);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> adminService.updateComplaint(testUpdate));
+
+        assertEquals(400, ex.getStatusCode().value());
+        verify(complaintsRepo, never()).save(any(Complaint.class));
+    }
+}

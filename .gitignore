@@ -37,4 +37,7 @@ build/
 ### Secretos locales ###
 src/main/resources/application-local.properties
 # Scripts y archivos temporales de verificación
-verificar-paso3.sh
+
+verificar-paso4.sh
+
+verificar-paso4.sh
