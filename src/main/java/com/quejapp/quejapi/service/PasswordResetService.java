@@ -41,7 +41,7 @@ public class PasswordResetService {
         String email = rawEmail == null ? "" : rawEmail.trim().toLowerCase();
         if (email.isEmpty()) return;
 
-        Optional<User> userOpt = usersRepo.findByEmail(email);
+        Optional<User> userOpt = usersRepo.findByEmailIgnoreCase(email);
         if (userOpt.isEmpty()) return;
         User user = userOpt.get();
 
@@ -98,7 +98,7 @@ public class PasswordResetService {
             throw new IllegalArgumentException(INVALID);
         }
 
-        User user = usersRepo.findByEmail(email)
+        User user = usersRepo.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new IllegalArgumentException(INVALID));
         user.setPassword(passwordEncoder.encode(newPassword));
         usersRepo.save(user);

@@ -1,7 +1,6 @@
 package com.quejapp.quejapi.controller;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,47 +30,23 @@ public class AuthenticationController {
 
     @PostMapping("/register")
     public ResponseEntity<AuthenticationResponse> register(@RequestBody RegisterRequest registerRequest) {
-        try {
-            // El rol nunca viene del cliente: todo registro público es USER.
-            AuthenticationResponse res = authenticationService.register(registerRequest, Role.USER);
-            return ResponseEntity.ok(res);
-        } catch (Exception e) {
-            System.out.println(e.toString());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        // El rol nunca viene del cliente: todo registro público es USER.
+        return ResponseEntity.ok(authenticationService.register(registerRequest, Role.USER));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<AuthenticationResponse> register(@RequestBody AuthenticationRequest authenticationRequest) {
-        try {
-            AuthenticationResponse res = authenticationService.authenticate(authenticationRequest);
-            return ResponseEntity.ok(res);
-        } catch (Exception e) {
-            System.out.println(e.toString());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
-
+    public ResponseEntity<AuthenticationResponse> login(@RequestBody AuthenticationRequest authenticationRequest) {
+        return ResponseEntity.ok(authenticationService.authenticate(authenticationRequest));
     }
 
     @PostMapping("/refresh")
     public ResponseEntity<AuthenticationResponse> refresh(@RequestParam("token") String refreshToken) {
-        try {
-            AuthenticationResponse res = authenticationService.refreshToken(refreshToken);
-            return ResponseEntity.ok(res);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
-
+        return ResponseEntity.ok(authenticationService.refreshToken(refreshToken));
     }
 
     @GetMapping("/validateToken")
     public ResponseEntity<Boolean> validateToken(@RequestParam("token") String token) {
-        try {
-            Boolean res = authenticationService.validateToken(token);
-            return ResponseEntity.ok(res);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        return ResponseEntity.ok(authenticationService.validateToken(token));
     }
 
     @PostMapping("/forgot-password")

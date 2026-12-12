@@ -14,7 +14,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -22,6 +25,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  un token JWT válido. Si el token es válido, el usuario se autentica automáticamente en el contexto de
  seguridad de Spring.*/
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -64,41 +68,50 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         // Extrae el token eliminando la palabra "Bearer "
         jwt = authHeader.substring(7);
 
-        // Extrae el email del usuario almacenado dentro del token
-        userEmail = jwtService.extractUserName(jwt);
+        try {
+            // Extrae el email del usuario almacenado dentro del token
+            userEmail = jwtService.extractUserName(jwt);
 
-        /** Si se obtuvo el usuario del token y todavía no hay autenticación en Spring Security,
-         se procede a validar el token. */
+            /** Si se obtuvo el usuario del token y todavía no hay autenticación en Spring Security,
+             se procede a validar el token. Un token de refresh nunca autentica peticiones. */
 
-        if (StringUtils.isNotEmpty(userEmail) &&
-                SecurityContextHolder.getContext().getAuthentication() == null) {
+            if (StringUtils.isNotEmpty(userEmail) &&
+                    !jwtService.isRefreshToken(jwt) &&
+                    SecurityContextHolder.getContext().getAuthentication() == null) {
 
-            // Se cargan los datos del usuario desde la base de datos
-            UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
+                // Se cargan los datos del usuario desde la base de datos
+                UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
 
-            // Se verifica si el token es válido
-            if (jwtService.isTokenValid(jwt, userDetails)) {
+                // Se verifica si el token es válido
+                if (jwtService.isTokenValid(jwt, userDetails)) {
 
-                /** Se crea un objeto de autenticación con:
-                    el usuario
-                    sus roles o permisos */
+                    /** Se crea un objeto de autenticación con:
+                     el usuario
+                     sus roles o permisos */
 
-                UsernamePasswordAuthenticationToken authToken =
-                        new UsernamePasswordAuthenticationToken(
-                                userDetails,
-                                null,
-                                userDetails.getAuthorities()
-                        );
+                    UsernamePasswordAuthenticationToken authToken =
+                            new UsernamePasswordAuthenticationToken(
+                                    userDetails,
+                                    null,
+                                    userDetails.getAuthorities()
+                            );
 
-                // Se agregan detalles de la petición actual
-                authToken.setDetails(
-                        new WebAuthenticationDetailsSource().buildDetails(request)
-                );
+                    // Se agregan detalles de la petición actual
+                    authToken.setDetails(
+                            new WebAuthenticationDetailsSource().buildDetails(request)
+                    );
 
-                /** Se guarda la autenticación en el contexto de seguridad.
-                 Esto indica que el usuario ya está autenticado. */
-                SecurityContextHolder.getContext().setAuthentication(authToken);
+                    /** Se guarda la autenticación en el contexto de seguridad.
+                     Esto indica que el usuario ya está autenticado. */
+                    SecurityContextHolder.getContext().setAuthentication(authToken);
+                }
             }
+        } catch (JwtException | IllegalArgumentException | UsernameNotFoundException e) {
+            // Token vencido, mal formado, firmado con otra clave o de un usuario borrado:
+            // se trata como petición anónima. Las rutas públicas siguen funcionando y las
+            // protegidas responden 401 en vez de romperse con un 500.
+            log.debug("Token JWT rechazado: {}", e.getClass().getSimpleName());
+            SecurityContextHolder.clearContext();
         }
 
         // Continúa con el resto de filtros de Spring Security
