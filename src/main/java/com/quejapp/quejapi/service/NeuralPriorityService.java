@@ -8,18 +8,34 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.Map;
 
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 @Service
 public class NeuralPriorityService {
 
     @Value("${nn.service.url:http://127.0.0.1:8000}")
     private String nnServiceUrl;
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    /** Clave compartida con el servicio de IA (cabecera X-API-Key). Vacía = no se envía. */
+    @Value("${nn.service.api-key:}")
+    private String apiKey;
+
+    private final RestTemplate restTemplate;
+
+    public NeuralPriorityService(@Value("${nn.service.timeout-ms:10000}") int readTimeoutMs) {
+        // Sin timeouts, un servicio de IA dormido (cold start) dejaba colgada la creación de la queja.
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3000);
+        factory.setReadTimeout(readTimeoutMs);
+        this.restTemplate = new RestTemplate(factory);
+    }
 
     public NeuralPriorityResponseDTO predictPriority(NeuralPriorityRequestDTO request) {
         try {
@@ -28,6 +44,9 @@ public class NeuralPriorityService {
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
+            if (apiKey != null && !apiKey.isBlank()) {
+                headers.set("X-API-Key", apiKey);
+            }
 
             HttpEntity<NeuralPriorityRequestDTO> entity = new HttpEntity<>(request, headers);
 
@@ -37,16 +56,22 @@ public class NeuralPriorityService {
                     NeuralPriorityResponseDTO.class
             );
 
-            return response.getBody();
+            NeuralPriorityResponseDTO body = response.getBody();
+            return body != null ? body : fallback();
         } catch (Exception e) {
-            System.err.println("Error llamando a NeuralPriorityService (" + nnServiceUrl + "): " + e.getMessage());
-            // Respaldo seguro si el microservicio Python no está disponible
-            return new NeuralPriorityResponseDTO(
-                    "MEDIA",
-                    0.0,
-                    Map.of("BAJA", 0.0, "MEDIA", 0.0, "ALTA", 0.0)
-            );
+            // Una confianza de 0.0 significa "no hubo predicción": la queja se guarda igual.
+            log.warn("Servicio de IA no disponible ({}): {}. Se usa prioridad MEDIA sin confianza.",
+                    nnServiceUrl, e.getMessage());
+            return fallback();
         }
+    }
+
+    private NeuralPriorityResponseDTO fallback() {
+        return new NeuralPriorityResponseDTO(
+                "MEDIA",
+                0.0,
+                Map.of("BAJA", 0.0, "MEDIA", 0.0, "ALTA", 0.0)
+        );
     }
 
     public NeuralPriorityResponseDTO predictFromComplaint(Complaint complaint, int past30dTickets) {
